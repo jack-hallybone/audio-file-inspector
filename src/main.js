@@ -148,11 +148,11 @@ function errText(err, fallback) {
   return err && err.message ? err.message : fallback;
 }
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 1200) {
   els.toast.textContent = msg;
   els.toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove("show"), 1200);
+  toastTimer = setTimeout(() => els.toast.classList.remove("show"), ms);
 }
 
 // ---------- integrity verdict ----------
@@ -932,10 +932,23 @@ window.addEventListener("drop", (e) => {
   if (dropped) load(dropped);
 });
 
+// A file opened from the OS ("Open with", or this app set as the default) arrives here, not through the file input.
+// Every failure is said out loud: an unhandled rejection in this consumer is silent, and the window would just sit on the empty state.
 if ("launchQueue" in window) {
   window.launchQueue.setConsumer(async (params) => {
-    if (!params.files || !params.files.length) return;
-    load(await params.files[0].getFile());
+    const handle = params.files?.find((h) => h.kind === "file");
+    if (!handle) return;
+    let launched;
+    try {
+      launched = await handle.getFile();
+    } catch (err) {
+      toast(
+        `Couldn't read ${handle.name || "the file"} (${errText(err, "read error")}). Use Open… or drop it here instead.`,
+        8000,
+      );
+      return;
+    }
+    load(launched);
   });
 }
 
@@ -1013,10 +1026,15 @@ if ("mediaSession" in navigator) {
 
 // ---------- PWA ----------
 let deferredInstall = null;
+// No preventDefault(): that call is what suppresses the browser's own install offer (Edge's "App available" pop-up, Chrome's infobar), leaving only the in-page button. The event is kept anyway, so the button still works.
 window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
   deferredInstall = e;
   els.installBtn.hidden = false;
+});
+// Installed through the browser's own UI rather than the button: the button has nothing left to do.
+window.addEventListener("appinstalled", () => {
+  deferredInstall = null;
+  els.installBtn.hidden = true;
 });
 els.installBtn.addEventListener("click", async () => {
   if (!deferredInstall) return;

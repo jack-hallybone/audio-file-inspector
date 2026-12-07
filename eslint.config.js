@@ -30,7 +30,11 @@ export default [
   },
   {
     // Playwright evaluates these inside a real page but ESLint reads them lexically, so without browser globals it's a wall of no-undef.
-    files: ["tests/e2e.test.mjs", "tests/sw-update.test.mjs"],
+    files: [
+      "tests/e2e.test.mjs",
+      "tests/pwa.test.mjs",
+      "tests/sw-update.test.mjs",
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ];
