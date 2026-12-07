@@ -8,12 +8,12 @@ services:
   build:
     <<: *common
     # Pinned by digest, never by tag: a tag is a name its owner can move.
-    image: node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+    image: node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
     command: sh -c "npm ci && npm run build"
 
   preview:
     <<: *common
-    image: node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+    image: node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
     ports:
       # Loopback only. A bare "4173:4173" would put the server on the local network.
       - "127.0.0.1:4173:4173"
