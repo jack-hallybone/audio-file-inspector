@@ -65,6 +65,14 @@ const inconsistentWav = () =>
 
 const toneWebm = () =>
   readFileSync(path.join(import.meta.dirname, "fixtures", "tone.webm"));
+// tone.webm with its Duration element overwritten by an EBML Void of the same 7 bytes, as a browser recording leaves it: nothing says how long it is until it is decoded.
+function toneWebmNoDuration() {
+  const bytes = Buffer.from(toneWebm());
+  const at = bytes.indexOf(Buffer.from([0x44, 0x89, 0x84]));
+  assert.ok(at > 0, "tone.webm has no 4-byte Duration element to remove");
+  Buffer.from([0xec, 0x85, 0, 0, 0, 0, 0]).copy(bytes, at);
+  return bytes;
+}
 const notAudio = () =>
   Buffer.from("This is a text file, not audio at all.\n".repeat(20));
 
@@ -560,6 +568,107 @@ test("every origin-wide name this app writes is its own", async () => {
       /^audio-file-inspector/u,
       `"${name}" is not namespaced, so a sibling project can collide with it`,
     );
+  }
+});
+
+test("a file whose length is unknown until decoded waits for the button", async () => {
+  await open("recorded.webm", "audio/webm", toneWebmNoDuration());
+  await page.waitForSelector("#deep-verify:not([hidden])");
+  assert.match(
+    await page.textContent("#deep-verify"),
+    /memory use unknown until decoded/u,
+  );
+  // The button still does the decode it offers.
+  await page.click("#deep-verify");
+  await page.waitForSelector("#deep-verify", { state: "hidden" });
+  await page.click("#details summary");
+  await page.waitForSelector("text=Duration (full decode)");
+});
+
+test("icons render through the page's one Trusted Types policy", async () => {
+  assert.ok(
+    (await page.locator("#open-btn svg").count()) === 1,
+    "the Open button lost its icon",
+  );
+});
+
+test("no other string can become HTML, because Trusted Types are enforced", async () => {
+  // Its own page: the refusal is logged as a console error, which the shared page's log must not carry.
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    await tab.goto(site.url);
+    await tab.waitForSelector("#empty");
+    const refused = await tab.evaluate(() => {
+      try {
+        document.createElement("div").innerHTML = "<img src=x>";
+        return false;
+      } catch (error) {
+        return error instanceof TypeError;
+      }
+    });
+    assert.ok(refused, "a plain string was accepted as HTML");
+  } finally {
+    await context.close();
+  }
+});
+
+test("a cached file rewritten by another page on the origin is never served", async () => {
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    await tab.goto(site.url);
+    await tab.evaluate(() => navigator.serviceWorker.ready);
+    // No clientsClaim, so the first load isn't controlled; the second is.
+    await tab.reload();
+    assert.ok(
+      await tab.evaluate(() => !!navigator.serviceWorker.controller),
+      "the page is not controlled, so this would measure nothing",
+    );
+    // Plays a sibling project's page: on a shared origin it can open this app's cache by name and write into it.
+    const planted = await tab.evaluate(async () => {
+      let n = 0;
+      for (const name of await caches.keys()) {
+        if (!name.startsWith("audio-file-inspector-precache-")) continue;
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (!request.url.endsWith("/index.html")) continue;
+          await cache.put(
+            request,
+            new Response('<!doctype html><p id="planted">planted</p>', {
+              headers: { "Content-Type": "text/html" },
+            }),
+          );
+          n++;
+        }
+      }
+      return n;
+    });
+    assert.equal(planted, 1, "no cached index.html was found to tamper with");
+    await tab.reload();
+    await tab.waitForSelector("#empty");
+    assert.equal(await tab.locator("#planted").count(), 0);
+    // Healed from the network, so the next offline launch is the real page too.
+    const stillPlanted = await tab.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        if (!name.startsWith("audio-file-inspector-precache-")) continue;
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (request.url.endsWith("/index.html"))
+            return (await (await cache.match(request)).text()).includes(
+              "planted",
+            );
+        }
+      }
+      return null;
+    });
+    assert.equal(
+      stillPlanted,
+      false,
+      "the cache was not refilled with the real page",
+    );
+  } finally {
+    await context.close();
   }
 });
 

@@ -25,6 +25,13 @@ export default [
     languageOptions: { globals: { ...globals.browser } },
   },
   {
+    files: ["sw/**/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: { ...globals.serviceworker },
+    },
+  },
+  {
     files: ["*.mjs", "scripts/**", "tests/**", "eslint.config.js"],
     languageOptions: { globals: { ...globals.node } },
   },

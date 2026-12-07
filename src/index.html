@@ -6,10 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <!-- `media-src blob:` is what plays the file (an object URL that never leaves the machine); nothing else is granted beyond 'self'. -->
+    <!-- `media-src blob:` is what plays the file (an object URL that never leaves the machine); nothing else is granted beyond 'self'. Trusted Types: the one policy, `app` in src/main.js, is the only way any HTML string or script URL reaches the page. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; child-src 'self'; frame-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; child-src 'self'; frame-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types app"
     />
     <meta name="referrer" content="no-referrer" />
     <title>Audio File Inspector</title>

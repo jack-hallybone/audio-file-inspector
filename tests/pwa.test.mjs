@@ -2,6 +2,8 @@
 
 //   node --test tests/pwa.test.mjs   (builds the site; needs playwright's chromium)
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { after, before } from "node:test";
 
 import { chromium } from "playwright";
@@ -66,6 +68,22 @@ test("a launched file that cannot be read says so instead of doing nothing", asy
   );
   await page.waitForSelector("#toast.show");
   assert.match(await page.textContent("#toast"), /Couldn't read locked\.wav/u);
+});
+
+test("the install id is this app's own path, not the root every project on the origin shares", async () => {
+  // The manifest spec resolves a relative id against start_url's ORIGIN, not the manifest's folder, so "./" named the github.io root, and every sibling app that did the same read as "already installed". Headless Chromium computes no app id, so the spec's rule is applied here at the deployed address.
+  const DEPLOYED = "https://jack-hallybone.github.io/audio-file-inspector/";
+  const manifestUrl = new URL("manifest.webmanifest", DEPLOYED);
+  const manifest = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "..", "src", "manifest.webmanifest"),
+    ),
+  );
+  const startUrl = new URL(manifest.start_url, manifestUrl);
+  const id = new URL(manifest.id, startUrl.origin);
+  id.hash = "";
+  assert.equal(id.href, DEPLOYED);
+  assert.equal(startUrl.href, DEPLOYED);
 });
 
 test("the browser's own install offer is left to show, and the button appears too", async () => {

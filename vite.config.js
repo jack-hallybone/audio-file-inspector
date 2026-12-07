@@ -33,7 +33,7 @@ const realNotFoundBody = () => {
 export default defineConfig({
   // index.html lives in src/, alongside every other served file.
   root: "src",
-  // This app has no routes: any navigation besides "/" is a bad link, and Workbox's navigateFallbackDenylist only works if the origin server agrees.
+  // This app has no routes: any navigation besides "/" is a bad link, and the service worker (sw/sw.js) leaves every such navigation to the origin server, so the server must answer it with a real 404.
   appType: "mpa",
   plugins: [devCsp(), realNotFoundBody()],
   server: { port: 5173, strictPort: true },

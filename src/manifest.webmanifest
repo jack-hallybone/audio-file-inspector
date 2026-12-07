@@ -2,7 +2,7 @@
   "name": "Audio File Inspector",
   "short_name": "Audio File Inspector",
   "description": "Play an audio file and see what it actually is — instant playback, and a byte-level WAV parse that declares, measures or withholds every value.",
-  "id": "./",
+  "id": "/audio-file-inspector/",
   "start_url": "./",
   "scope": "./",
   "lang": "en",

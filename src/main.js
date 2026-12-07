@@ -35,8 +35,29 @@ function icon(name, sizeModifier) {
   const cls = sizeModifier ? `icon ${sizeModifier}` : "icon";
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 }
+// The CSP requires Trusted Types, so the only HTML this page can insert, and the only script it can load, is what passes this policy: markup icon() itself just built from the table above, and the service worker. File-derived text can never become HTML or script, even by a future slip, because it would have to come through here.
+const builtIcons = new Set();
+const WORKER = "sw.js";
+const policy = window.trustedTypes?.createPolicy("app", {
+  createHTML: (markup) => {
+    if (!builtIcons.has(markup)) throw new TypeError("not an icon");
+    return markup;
+  },
+  createScriptURL: (url) => {
+    if (url !== WORKER) throw new TypeError("not this app's worker");
+    return url;
+  },
+});
+function iconHTML(name, sizeModifier) {
+  if (!Object.hasOwn(ICONS, name)) throw new TypeError(`no icon ${name}`);
+  if (sizeModifier && !/^(?:xs|sm|md|lg)$/u.test(sizeModifier))
+    throw new TypeError(`no icon size ${sizeModifier}`);
+  const markup = icon(name, sizeModifier);
+  builtIcons.add(markup);
+  return policy ? policy.createHTML(markup) : markup;
+}
 function fillIcon(el) {
-  el.innerHTML = icon(el.dataset.icon, el.dataset.iconSize);
+  el.innerHTML = iconHTML(el.dataset.icon, el.dataset.iconSize);
 }
 for (const el of document.querySelectorAll("[data-icon]")) fillIcon(el);
 
@@ -174,7 +195,7 @@ function renderIntegrity() {
     const badge = document.createElement("span");
     badge.className = `issue-icon ${BADGE_TONE[it.level] ?? ""}`.trim();
     // Decoration: the sentence beside it already says what happened, so icon() hides the glyph from AT.
-    badge.innerHTML = icon(BADGES[it.level], "xs");
+    badge.innerHTML = iconHTML(BADGES[it.level], "xs");
     const text = document.createElement("span");
     text.className = "issue-text";
     text.textContent = it.text;
@@ -568,13 +589,17 @@ audio.addEventListener("error", evalDecoderCheck);
 // ---------- full decode verification ----------
 // A decode holds the file plus float32 samples, so compressed audio needs many times its size; past this estimate it waits for the button.
 const DEEP_AUTO_LIMIT = 512 * 1024 * 1024;
-// Only for a file whose length isn't known before decoding (e.g. a browser-recorded WebM): low-bitrate Opus decodes to 100x its size or more, so this stays small — 64 MiB of it could be gigabytes of float32 and kill the tab before anything is shown.
-const DEEP_AUTO_FILE_LIMIT = 4 * 1024 * 1024;
 const decodeRate = (s) =>
   Math.min(192000, Math.max(8000, (s && s.sampleRate) || 48000));
 // The bytes a full decode holds at once, or null when the length isn't known before decoding.
+// A header's own duration is trusted only for linear PCM with a consistent header, where the bytes present bound it; a compressed stream inside a WAV can declare any byte rate, so the player's measurement is used instead.
 async function decodeCost(f, s) {
-  let seconds = s && (s.truncated ? s.actualDuration : s.headerDuration);
+  const headerBound = s && s.frameBytes && pcmCodec(s);
+  let seconds = headerBound
+    ? s.truncated
+      ? s.actualDuration
+      : s.headerDuration
+    : null;
   if (seconds == null) {
     if (audio.readyState < 1 && !audio.error) {
       await new Promise((resolve) => {
@@ -830,8 +855,8 @@ async function load(f) {
   );
   const cost = await decodeCost(f, s);
   if (stale()) return;
-  const autoDeep =
-    cost === null ? f.size <= DEEP_AUTO_FILE_LIMIT : cost <= DEEP_AUTO_LIMIT;
+  // A length unknown before decoding (e.g. a browser-recorded WebM) waits for the button whatever the file's size: very low-bitrate Opus decodes to hundreds of times its size, so even a few megabytes could be gigabytes of float32 and kill the tab before anything is shown.
+  const autoDeep = cost !== null && cost <= DEEP_AUTO_LIMIT;
 
   // Registered before any of them resolves, or the verdict could flash "Passed" while work is still outstanding.
   pending.delete("parse");
@@ -852,9 +877,14 @@ async function load(f) {
     deepDeferred = true;
     els.deepVerify.hidden = false;
     els.deepVerify.disabled = false;
+    // An unknown length is said as such: the file's own size would understate it by orders of magnitude.
+    const load =
+      cost === null
+        ? "memory use unknown until decoded"
+        : `loads ${fmtBytes(cost)} into memory`;
     els.deepVerify.textContent = canByteScan
-      ? `Verify full decode (loads ${fmtBytes(cost ?? f.size)} into memory)`
-      : `Verify full decode & draw waveform (loads ${fmtBytes(cost ?? f.size)} into memory)`;
+      ? `Verify full decode (${load})`
+      : `Verify full decode & draw waveform (${load})`;
   }
 
   if (canByteScan) {
@@ -1097,7 +1127,12 @@ if (
       .catch(() => {})
       .finally(() => performance.mark("update-checked"));
   window.addEventListener("load", () =>
-    navigator.serviceWorker.register("sw.js").catch(() => {}),
+    // Scoped to this app's own folder, stated rather than left to the default: on a shared origin a wider scope would answer for sibling projects.
+    navigator.serviceWorker
+      .register(policy ? policy.createScriptURL(WORKER) : WORKER, {
+        scope: "./",
+      })
+      .catch(() => {}),
   );
 }
 window.addEventListener("pagehide", () => {

@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Stamps the release datetime into the source HTML before the build, so Workbox hashes the final bytes.
+      # Stamps the release datetime into the source HTML before the build, so the service worker's digests are of the final bytes.
       - name: Stamp version
         run: sed -i 's|<span id="version">v. dev</span>|<span id="version">v. '"$(date -u '+%Y-%m-%d %H:%M:%S UTC')"'</span>|' src/index.html
 

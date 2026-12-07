@@ -23,7 +23,7 @@ if (lock.lockfileVersion < 3) {
 // The lockfile is input, not truth: a key that isn't a plain package name refuses the whole document rather than becoming a filesystem path.
 const PACKAGE_NAME = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/i;
 
-// No runtime npm dependencies exist (all devDependencies), so the lockfile scan yields zero packages — Lucide (hand-copied) and Workbox (inlined into the SW) are cited here by hand instead.
+// No runtime npm dependencies exist (all devDependencies), so the lockfile scan yields zero packages — Lucide (hand-copied) is cited here by hand instead.
 const BUNDLED = [
   {
     name: "Lucide",
@@ -45,20 +45,6 @@ const BUNDLED = [
       "Some of the glyphs redistributed above are Feather-derived and carry this " +
       "additional grant alongside Lucide's own " +
       "(https://github.com/lucide-icons/lucide/blob/main/LICENSE).",
-  },
-  {
-    name: "Workbox",
-    version: JSON.parse(
-      readFileSync(
-        join(ROOT, "node_modules/workbox-core/package.json"),
-        "utf8",
-      ),
-    ).version,
-    licence: "MIT",
-    from: "node_modules/workbox-core/LICENSE",
-    what:
-      "The Workbox runtime is inlined into dist/sw.js by workbox-build. It is a " +
-      "development dependency of this project, but its code is served to every visitor.",
   },
 ];
 
