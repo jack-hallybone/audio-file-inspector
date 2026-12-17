@@ -60,10 +60,19 @@
       <span class="logo" data-icon="audio-lines" data-icon-size="sm"></span>
       <h1 class="text-lg">Audio File Inspector</h1>
       <span class="grow"></span>
-      <button id="install-btn" hidden>
+      <button id="install-btn" class="ghost" hidden>
         <span data-icon="hard-drive-download" data-icon-size="xs"></span>Install
       </button>
-      <button id="open-btn">
+      <!-- Shown once a file is open: hands that file to the Multitrack Audio Editor in a new tab (see openInEditor in src/main.js). -->
+      <button
+        id="edit-btn"
+        class="ghost"
+        title="Open this file in the Multitrack Audio Editor (E)"
+        hidden
+      >
+        <span data-icon="square-pen" data-icon-size="xs"></span>Edit…
+      </button>
+      <button id="open-btn" class="primary" title="Open an audio file (O)">
         <span data-icon="folder-open" data-icon-size="xs"></span>Open…
       </button>
     </header>
@@ -76,55 +85,66 @@
           data-icon="file-audio"
           data-icon-size="lg"
         ></span>
-        <span class="drop-title text-xl">Open audio file</span>
-        <span class="text-muted">or drop one anywhere on this page</span>
+        <span class="drop-title text-xl">Open an audio file</span>
+        <span class="text-muted text-md"
+          >or drop one anywhere on this page</span
+        >
+        <span class="text-muted text-xs"
+          >WAV, MP3, FLAC, OGG, M4A and more · nothing leaves your device</span
+        >
       </button>
 
       <section id="player" class="stack lg" hidden>
         <div class="stack">
           <h2 id="filename" class="text-xl"></h2>
-          <div id="wave-wrap" title="Click to seek">
+          <!-- The waveform is the seek bar: click or drag it, or focus it and use the arrow keys. -->
+          <div
+            id="wave-wrap"
+            role="slider"
+            tabindex="0"
+            aria-label="Seek"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-valuetext="0:00.000"
+          >
             <canvas id="wave"></canvas>
             <canvas id="cursor"></canvas>
             <div id="wave-msg" class="text-muted text-md" hidden></div>
             <div id="scan-progress"></div>
           </div>
-          <div class="row">
+          <div class="transport">
             <button
               id="play"
-              class="icon-button lg"
+              class="icon-button play"
               title="Play/pause (Space)"
               aria-label="Play"
             ></button>
-            <span id="time" class="time text-mono text-sm text-muted"
-              >0:00.000</span
+            <span class="time text-mono text-sm"
+              ><span id="time">0:00.000</span><span class="text-muted"> / </span
+              ><span id="dur" class="text-muted">0:00.000</span></span
             >
-            <input
-              id="seek"
-              type="range"
-              min="0"
-              max="10000"
-              value="0"
-              step="1"
-              aria-label="Seek"
-            />
-            <span id="dur" class="time text-mono text-sm text-muted"
-              >0:00.000</span
-            >
+            <span class="grow"></span>
             <button
               id="autoplay"
+              class="ghost toggle text-md"
               aria-pressed="true"
               title="Play automatically when a file is opened (A)"
             >
-              Auto
+              Autoplay
             </button>
-            <button id="loop" aria-pressed="false" title="Loop (L)">
+            <button
+              id="loop"
+              class="ghost toggle text-md"
+              aria-pressed="false"
+              title="Loop (L)"
+            >
               <span data-icon="repeat" data-icon-size="xs"></span>Loop
             </button>
           </div>
         </div>
 
-        <div id="findings" class="panel stack lg">
+        <div id="findings" class="panel stack">
           <p id="status">
             <span id="summary"></span><span id="verdict"></span>
           </p>
@@ -133,7 +153,7 @@
         </div>
 
         <details id="details" class="panel">
-          <summary class="row text-label text-xs text-muted">
+          <summary class="row text-md">
             <span
               class="chevron"
               data-icon="chevron-down"

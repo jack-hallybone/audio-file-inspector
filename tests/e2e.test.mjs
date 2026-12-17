@@ -585,10 +585,103 @@ test("a file whose length is unknown until decoded waits for the button", async 
   await page.waitForSelector("text=Duration (full decode)");
 });
 
+// Stands in for the Multitrack Audio Editor at its published place beside this app: it asks its opener for the file exactly as the real editor's src/app/handoff.js does, and shows what arrived.
+const EDITOR_STUB = `<!doctype html><title>editor stub</title><script>
+  addEventListener("message", async (event) => {
+    if (event.source !== opener || event.origin !== location.origin) return;
+    const file = event.data && event.data.file;
+    if (!(file instanceof File)) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let sum = 0;
+    for (const b of bytes) sum = (sum + b) % 65521;
+    document.title = "got " + file.name + " " + file.size + " " + sum;
+  });
+  opener.postMessage({ type: "audio-handoff:ready" }, location.origin);
+</script>`;
+
+test("Edit… hands the open file to the editor in a new tab, on this origin only", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.route("**/web-multitrack-audio-editor/", (route) =>
+      route.fulfill({ contentType: "text/html", body: EDITOR_STUB }),
+    );
+    const tab = await context.newPage();
+    await tab.goto(site.url);
+    await tab.waitForSelector("#edit-btn", { state: "hidden" });
+    const wav = pluckWav();
+    await tab.setInputFiles("#file-input", {
+      name: "pluck.wav",
+      mimeType: "audio/wav",
+      buffer: wav,
+    });
+    await tab.waitForSelector("#edit-btn", { state: "visible" });
+    const [editor] = await Promise.all([
+      context.waitForEvent("page"),
+      tab.click("#edit-btn"),
+    ]);
+    let sum = 0;
+    for (const b of wav) sum = (sum + b) % 65521;
+    await editor.waitForFunction(
+      (want) => document.title === want,
+      `got pluck.wav ${wav.length} ${sum}`,
+    );
+    assert.equal(
+      new URL(editor.url()).pathname,
+      "/web-multitrack-audio-editor/",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("a ready message from any window but the editor's own tab gets nothing", async () => {
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    await context.route("**/web-multitrack-audio-editor/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+    );
+    await tab.goto(site.url);
+    await tab.setInputFiles("#file-input", {
+      name: "pluck.wav",
+      mimeType: "audio/wav",
+      buffer: pluckWav(),
+    });
+    await tab.waitForSelector("#edit-btn", { state: "visible" });
+    const [editor] = await Promise.all([
+      context.waitForEvent("page"),
+      tab.click("#edit-btn"),
+    ]);
+    await editor.waitForLoadState();
+    // The inspector's own window (any same-origin page could do this) claims to be the editor; the file must not be posted anywhere.
+    const leaked = await tab.evaluate(
+      () =>
+        new Promise((resolve) => {
+          addEventListener("message", (event) => {
+            if (event.data && event.data.file) resolve(true);
+          });
+          postMessage({ type: "audio-handoff:ready" }, location.origin);
+          setTimeout(() => resolve(false), 500);
+        }),
+    );
+    assert.equal(
+      leaked,
+      false,
+      "the file went to a window that isn't the editor",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
 test("icons render through the page's one Trusted Types policy", async () => {
   assert.ok(
     (await page.locator("#open-btn svg").count()) === 1,
     "the Open button lost its icon",
+  );
+  assert.ok(
+    (await page.locator("#edit-btn svg").count()) === 1,
+    "the Edit button lost its icon",
   );
 });
 

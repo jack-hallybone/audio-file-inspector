@@ -1,4 +1,4 @@
-/* This project's own design, independent of any shared stylesheet — a flat, cool-neutral "instrument panel" look; tokens, reset and components all live in this one file. */
+/* This project's own design, independent of any shared stylesheet — a flat, cool-neutral, minimal look: one accent, quiet surfaces, and controls that only show a frame where it helps. Tokens, reset and components all live in this one file. */
 
 /* ---- Tokens ---- */
 
@@ -17,6 +17,9 @@
 
   /* The one accent: a signal colour, not a brand colour — it marks the waveform trace and whatever is live/interactive, nothing else. */
   --accent: light-dark(#086f7a, #5fd4dc);
+  /* Text and glyphs drawn on an --accent fill (the Play and Open… buttons). */
+  --on-accent: light-dark(#ffffff, #0b1417);
+  --accent-wash: rgb(from var(--accent) r g b / 13%);
   --success: light-dark(#1b7a4d, #3ecf8e);
   --warning: light-dark(#8a5a12, #dba334);
   --danger: light-dark(#b7362f, #ef7b72);
@@ -45,10 +48,10 @@
   --space-xl: 1.5rem;
 
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
-  --control-lg: 2rem;
+  --control-lg: 2.75rem;
   --icon-xs: 1rem;
   --icon-sm: 1.25rem;
   --icon-md: 1.5rem;
@@ -228,56 +231,90 @@ a {
 
 /* ---- Buttons & controls ---- */
 
+/* Three weights: the default (a quiet framed button), .ghost (no frame until hovered, for secondary actions), and .primary (the one accent-filled action). */
 button {
   font: inherit;
+  font-weight: 500;
   color: inherit;
   line-height: normal;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
-  padding: 0.4em 0.8em;
+  padding: 0.45em 0.9em;
   background: var(--surface);
   border: 1px solid var(--control-border);
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
 
   &:disabled {
     opacity: 0.5;
     cursor: default;
   }
 
-  &.icon-button {
-    padding: 0;
-    border-radius: var(--radius-md);
-    display: grid;
-    place-items: center;
-
-    &.lg {
-      width: var(--control-lg);
-      height: var(--control-lg);
-    }
+  &.ghost {
+    background: transparent;
+    border-color: transparent;
   }
 
-  /* aria-pressed carries the state for assistive tech; this is its visual. */
-  &.selected {
-    background: var(--wash-strong);
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--ink);
+  &.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  &.icon-button {
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  /* The transport's one big control. */
+  &.play {
+    width: var(--control-lg);
+    height: var(--control-lg);
+    border-radius: 50%;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* aria-pressed carries the state for assistive tech; .selected (set with it in main.js) is its visual. */
+  &.toggle {
+    color: var(--ink-muted);
+  }
+  &.toggle.selected {
+    color: var(--accent);
+    background: var(--accent-wash);
   }
 }
 @media (hover: hover) {
   button:hover:not(:disabled) {
-    background-image: linear-gradient(var(--wash), var(--wash));
+    background-image: linear-gradient(var(--wash-strong), var(--wash-strong));
   }
+  button:is(.primary, .play):hover:not(:disabled) {
+    background-image: linear-gradient(
+      rgb(from var(--on-accent) r g b / 14%),
+      rgb(from var(--on-accent) r g b / 14%)
+    );
+  }
+}
+/* The play/pause glyph is filled, not stroked, and sits a hair right of centre so the triangle looks centred. */
+.play .icon {
+  fill: currentColor;
+  stroke-width: 0;
+  block-size: var(--icon-sm);
+  inline-size: var(--icon-sm);
+}
+.play[aria-label="Play"] .icon {
+  translate: 1px 0;
 }
 /* An inline <svg> reserves descender space below its baseline like a text glyph, pushing it above a button's label instead of centering. */
 button [data-icon] {
   display: flex;
-}
-
-input[type="range"] {
-  accent-color: var(--accent);
 }
 
 /* ---- Disclosure ---- */
@@ -289,6 +326,8 @@ summary {
   padding: var(--space-sm) var(--space-lg);
   cursor: pointer;
   list-style: none;
+  font-weight: 500;
+  border-radius: var(--radius-lg);
 }
 summary::-webkit-details-marker {
   display: none;
@@ -300,6 +339,8 @@ summary .chevron {
 }
 details[open] > summary {
   border-bottom: 1px solid var(--border);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
 }
 details[open] > summary .chevron {
   transform: rotate(0deg);
@@ -351,8 +392,23 @@ details[open] > summary .chevron {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
-  gap: var(--space-lg);
+  gap: var(--space-xs);
   padding-block: var(--space-sm);
+}
+.nav h1 {
+  margin-inline-start: var(--space-xs);
+  white-space: nowrap;
+}
+/* On a phone the three header actions keep their icons and drop their words, so the header stays one line; title= still names each one. */
+@media (max-width: 30rem) {
+  .nav button {
+    font-size: 0;
+    gap: 0;
+    padding: 0.5rem;
+  }
+  .nav button [data-icon] {
+    font-size: var(--text-lg);
+  }
 }
 /* .nav is non-wrapping by default; once Install joins Open…, the buttons may not fit one line on a narrow phone, overflowing the page. */
 header.nav {
@@ -372,7 +428,6 @@ header.nav {
    wide the credit link or version string are. */
 .foot {
   align-items: center;
-  background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -394,6 +449,15 @@ header.nav {
   .foot > *,
   .foot #version {
     justify-self: center;
+  }
+}
+
+.foot a {
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .foot a:hover {
+    text-decoration: underline;
   }
 }
 
@@ -421,13 +485,26 @@ header.nav {
 /* ---- Empty state / drop target ---- */
 
 #empty {
-  min-height: 200px;
+  min-height: 260px;
   margin-block: auto;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   padding: var(--space-xl);
   border-style: dashed;
-  border-width: 2px;
+  border-width: 1.5px;
+  border-radius: var(--radius-lg);
+  font-weight: normal;
+}
+#empty .drop-icon {
+  margin-block-end: var(--space-xs);
+  padding: var(--space-sm);
+  border-radius: 50%;
+  background: var(--accent-wash);
+}
+@media (hover: hover) {
+  #empty:hover {
+    border-color: var(--accent);
+  }
 }
 .drop-title {
   font-weight: var(--weight-semibold);
@@ -456,8 +533,8 @@ main {
 
 #wave-wrap {
   position: relative;
-  height: 140px;
-  background: var(--wash);
+  height: 160px;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -498,15 +575,24 @@ main {
   pointer-events: none;
 }
 
+.transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
 .time {
-  min-width: 8ch;
-  text-align: center;
+  margin-inline-start: var(--space-xs);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* Its default ~240px min-width would overflow a narrow .row; this lets it shrink instead. */
-#seek {
-  flex: 1;
-  min-width: 0;
+/* On a phone the toggles keep their words but lose their padding, so the row fits one line. */
+@media (max-width: 30rem) {
+  .transport .toggle {
+    padding-inline: 0.5em;
+  }
+  .transport .toggle [data-icon] {
+    display: none;
+  }
 }
 
 /* ---- Findings & verdict ---- */
@@ -514,6 +600,7 @@ main {
 /* The whole line — measured facts and the pass/fail word alike — is one monospace readout, not prose. */
 #status {
   font-family: var(--font-mono);
+  font-size: var(--text-md);
 }
 #verdict {
   font-weight: var(--weight-semibold);

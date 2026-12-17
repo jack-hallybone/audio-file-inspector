@@ -27,6 +27,8 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   "triangle-alert":
     '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  "square-pen":
+    '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
   "circle-alert":
     '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
 };
@@ -75,7 +77,6 @@ const els = {
   scanProgress: $("scan-progress"),
   play: $("play"),
   time: $("time"),
-  seek: $("seek"),
   dur: $("dur"),
   loop: $("loop"),
   autoplay: $("autoplay"),
@@ -88,6 +89,7 @@ const els = {
   deepVerify: $("deep-verify"),
   installBtn: $("install-btn"),
   openBtn: $("open-btn"),
+  editBtn: $("edit-btn"),
   fileInput: $("file-input"),
   toast: $("toast"),
 };
@@ -97,7 +99,6 @@ let parsed = null;
 let scan = null;
 let objectUrl = null;
 let gen = 0; // load generation, cancels stale async work
-let seekDragging = false;
 let waveDragging = false;
 let problems = {}; // keyed problem entries: { level, text }
 let verified = {}; // keyed names of checks that passed
@@ -440,9 +441,18 @@ function applyScanResult(result) {
 function updateTransport() {
   if (els.player.hidden) return;
   const d = audio.duration;
-  els.time.textContent = fmtTime(audio.currentTime);
-  if (!seekDragging && isFinite(d) && d > 0)
-    els.seek.value = Math.round((audio.currentTime / d) * 10000);
+  const now = fmtTime(audio.currentTime);
+  // The waveform is the seek bar, so it carries the slider's value for assistive tech; written only on change, since this runs every frame.
+  if (els.time.textContent !== now) {
+    els.time.textContent = now;
+    els.waveWrap.setAttribute("aria-valuetext", now);
+    els.waveWrap.setAttribute(
+      "aria-valuenow",
+      isFinite(d) && d > 0
+        ? String(Math.round((audio.currentTime / d) * 100))
+        : "0",
+    );
+  }
   // This runs every animation frame, so the markup is rewritten only when it changes.
   const glyph = audio.paused ? "play" : "pause";
   if (els.play.dataset.icon !== glyph) {
@@ -465,18 +475,6 @@ function seekToFraction(f) {
 els.play.addEventListener("click", () => {
   audio.paused ? audio.play().catch(() => {}) : audio.pause();
 });
-els.seek.addEventListener("pointerdown", () => {
-  seekDragging = true;
-});
-els.seek.addEventListener("pointerup", () => {
-  seekDragging = false;
-});
-els.seek.addEventListener("pointercancel", () => {
-  seekDragging = false;
-});
-els.seek.addEventListener("input", () =>
-  seekToFraction(els.seek.value / 10000),
-);
 // aria-pressed carries the state for assistive tech; .selected is just the visual for it.
 function setPressed(el, on) {
   el.setAttribute("aria-pressed", String(on));
@@ -813,6 +811,7 @@ async function load(f) {
   els.waveMsg.hidden = true;
   els.scanProgress.style.width = "0";
   els.deepVerify.hidden = true;
+  els.editBtn.hidden = false;
   sizeCanvases();
   drawWave();
 
@@ -937,6 +936,54 @@ async function load(f) {
   }
 }
 
+// ---------- hand-off to the editor ----------
+// "Edit…" opens the Multitrack Audio Editor, published beside this app on the same origin, in a new tab. Once that tab has loaded it asks this window for the file; the file is sent only to that tab and only on this origin, and the editor imports it with the same checks as a file dropped on it.
+const EDITOR_URL = new URL("../web-multitrack-audio-editor/", location.href);
+const HANDOFF_READY = "audio-handoff:ready";
+const HANDOFF_FILE = "audio-handoff:file";
+const HANDOFF_WAIT_MS = 30000;
+let endHandoff = () => {};
+function openInEditor() {
+  if (!file) return;
+  endHandoff();
+  const sending = file;
+  // Not noopener: the editor needs window.opener to ask for the file, and it lets go of it once the file has arrived.
+  const tab = window.open(EDITOR_URL.href, "_blank");
+  if (!tab) {
+    toast(
+      "The editor's tab was blocked. Allow pop-ups for this site, then try Edit… again.",
+      6000,
+    );
+    return;
+  }
+  const onMessage = (event) => {
+    if (
+      event.source !== tab ||
+      event.origin !== EDITOR_URL.origin ||
+      event.data?.type !== HANDOFF_READY
+    )
+      return;
+    done();
+    tab.postMessage({ type: HANDOFF_FILE, file: sending }, EDITOR_URL.origin);
+  };
+  const timer = setTimeout(() => {
+    done();
+    if (!tab.closed)
+      toast(
+        "The editor didn't ask for the file. Check that the Multitrack Audio Editor is published beside this app.",
+        8000,
+      );
+  }, HANDOFF_WAIT_MS);
+  function done() {
+    clearTimeout(timer);
+    window.removeEventListener("message", onMessage);
+    endHandoff = () => {};
+  }
+  window.addEventListener("message", onMessage);
+  endHandoff = done;
+}
+els.editBtn.addEventListener("click", openInEditor);
+
 // ---------- inputs ----------
 els.openBtn.addEventListener("click", () => els.fileInput.click());
 els.empty.addEventListener("click", () => els.fileInput.click());
@@ -1038,6 +1085,10 @@ window.addEventListener("keydown", (e) => {
     case "o":
     case "O":
       els.fileInput.click();
+      break;
+    case "e":
+    case "E":
+      if (file) openInEditor();
       break;
   }
 });
