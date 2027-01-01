@@ -24,7 +24,7 @@ services:
   verify:
     <<: *common
     # Microsoft's official Playwright image, used as published. Tag's version segment must match package.json's pinned playwright version.
-    image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+    image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     command: sh -c "npm ci && npm run verify:run"
 
 volumes:
